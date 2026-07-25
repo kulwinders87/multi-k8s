@@ -1,0 +1,43 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Build test image
+        run: docker build -t kulwinders/react-test -f ./client/Dockerfile.dev ./client
+
+      - name: Run tests
+        run: docker run -e CI=true kulwinders/react-test npm run test -- --coverage
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v3
+
+      - name: Login to Docker Hub
+        run: echo ${{ secrets.DOCKER_PASSWORD }} | docker login -u ${{ secrets.DOCKER_USERNAME }} --password-stdin
+
+      - name: Build production images
+        run: |
+          docker build -t kulwinders/multi-client -f ./client/Dockerfile ./client
+          docker build -t kulwinders/multi-nginx -f ./nginx/Dockerfile ./nginx
+          docker build -t kulwinders/multi-server -f ./server/Dockerfile ./server
+          docker build -t kulwinders/multi-worker -f ./worker/Dockerfile ./worker
+
+      - name: Push images to Docker Hub
+        run: |
+          docker push kulwinders/multi-client
+          docker push kulwinders/multi-nginx
+          docker push kulwinders/multi-server
+          docker push kulwinders/multi-worker
