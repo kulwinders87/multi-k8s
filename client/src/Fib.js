@@ -14,13 +14,13 @@ class Fib extends Component {
   }
 
   async fetchValues() {
-    const values = await axios.get('/api/values/current');
-    this.setState({ values: values.data });
+    const values = await axios.get('/api/values/current').catch(() => null);
+    if (values) this.setState({ values: values.data });
   }
 
   async fetchIndexes() {
-    const seenIndexes = await axios.get('/api/values/all');
-    this.setState({
+    const seenIndexes = await axios.get('/api/values/all').catch(() => null);
+    if (seenIndexes) this.setState({
       seenIndexes: seenIndexes.data,
     });
   }
@@ -30,7 +30,7 @@ class Fib extends Component {
 
     await axios.post('/api/values', {
       index: this.state.index,
-    });
+    }).catch(() => null);
     this.setState({ index: '' });
   };
 
