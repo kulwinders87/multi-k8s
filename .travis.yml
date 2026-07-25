@@ -1,0 +1,15 @@
+sudo: required
+services:
+  - docker
+
+before_install:
+  - docker build -t kulwinders/react-test -f ./client/Dockerfile.dev ./client
+
+script:
+  - docker run -e CI=true kulwinders/react-test npm run test -- --coverage
+
+after_success:
+  - docker build -t kulwinders/multi-client -f ./client/Dockerfile ./client
+  - docker build -t kulwinders/multi-nginx -f ./nginx/Dockerfile ./nginx
+  - docker build -t kulwinders/multi-server -f ./server/Dockerfile ./server
+  - docker build -t kulwinders/multi-worker -f ./worker/Dockerfile ./worker
