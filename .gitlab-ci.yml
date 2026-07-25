@@ -1,0 +1,33 @@
+image: docker:latest
+
+services:
+  - docker:dind
+
+variables:
+  DOCKER_TLS_CERTDIR: "/certs"
+
+stages:
+  - test
+  - deploy
+
+test:
+  stage: test
+  before_script:
+    - docker build -t kulwinders/react-test -f ./client/Dockerfile.dev ./client
+  script:
+    - docker run -e CI=true kulwinders/react-test npm run test -- --coverage
+
+deploy:
+  stage: deploy
+  script:
+    - docker build -t kulwinders/multi-client -f ./client/Dockerfile ./client
+    - docker build -t kulwinders/multi-nginx -f ./nginx/Dockerfile ./nginx
+    - docker build -t kulwinders/multi-server -f ./server/Dockerfile ./server
+    - docker build -t kulwinders/multi-worker -f ./worker/Dockerfile ./worker
+    - echo $DOCKER_PASSWORD | docker login -u $DOCKER_USERNAME --password-stdin
+    - docker push kulwinders/multi-client
+    - docker push kulwinders/multi-nginx
+    - docker push kulwinders/multi-server
+    - docker push kulwinders/multi-worker
+  only:
+    - main
