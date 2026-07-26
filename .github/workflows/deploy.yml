@@ -41,3 +41,23 @@ jobs:
           docker push kulwinders/multi-nginx
           docker push kulwinders/multi-server
           docker push kulwinders/multi-worker
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
+          aws-region: ap-southeast-2
+
+      - name: Deploy to Elastic Beanstalk
+        uses: einaregilsson/beanstalk-deploy@v21
+        with:
+          aws_access_key: ${{ secrets.AWS_ACCESS_KEY }}
+          aws_secret_key: ${{ secrets.AWS_SECRET_KEY }}
+          application_name: multi-docker
+          environment_name: Multi-docker-env
+          region: ap-southeast-2
+          version_label: ${{ github.sha }}
+          deployment_package: Dockerrun.aws.json
+          s3_bucket: elasticbeanstalk-ap-southeast-2-802528390710
+          s3_key: docker-multi/${{ github.sha }}.zip
