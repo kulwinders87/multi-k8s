@@ -20,7 +20,7 @@ jobs:
         run: docker build -t kulwinders/react-test -f ./client/Dockerfile.dev ./client
 
       - name: Run tests
-        run: docker run kulwinders/react-test npm run test -- --coverage
+        run: docker run -e CI=true kulwinders/react-test npm run test -- --coverage
 
   deploy:
     runs-on: ubuntu-latest
