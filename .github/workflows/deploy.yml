@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+env:
+  SHA: ${{ github.sha }}
+  CLOUDSDK_CORE_DISABLE_UPDATE_CHECK: "true"
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,7 +20,7 @@ jobs:
         run: docker build -t kulwinders/react-test -f ./client/Dockerfile.dev ./client
 
       - name: Run tests
-        run: docker run -e CI=true kulwinders/react-test npm run test -- --coverage
+        run: docker run kulwinders/react-test npm run test -- --coverage
 
   deploy:
     runs-on: ubuntu-latest
@@ -25,44 +29,43 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v3
 
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure GKE credentials
+        run: |
+          gcloud config set project multi-k8s-503811
+          gcloud config set compute/zone us-central1
+          gcloud container clusters get-credentials autopilot-cluster-1
+
       - name: Login to Docker Hub
         run: echo ${{ secrets.DOCKER_PASSWORD }} | docker login -u ${{ secrets.DOCKER_USERNAME }} --password-stdin
 
       - name: Build production images
         run: |
-          docker build -t kulwinders/multi-client -f ./client/Dockerfile ./client
-          docker build -t kulwinders/multi-nginx -f ./nginx/Dockerfile ./nginx
-          docker build -t kulwinders/multi-server -f ./server/Dockerfile ./server
-          docker build -t kulwinders/multi-worker -f ./worker/Dockerfile ./worker
+          docker build -t kulwinders/multi-client:latest -t kulwinders/multi-client:${{ env.SHA }} -f ./client/Dockerfile ./client
+          docker build -t kulwinders/multi-server:latest -t kulwinders/multi-server:${{ env.SHA }} -f ./server/Dockerfile ./server
+          docker build -t kulwinders/multi-worker:latest -t kulwinders/multi-worker:${{ env.SHA }} -f ./worker/Dockerfile ./worker
 
       - name: Push images to Docker Hub
         run: |
-          docker push kulwinders/multi-client
-          docker push kulwinders/multi-nginx
-          docker push kulwinders/multi-server
-          docker push kulwinders/multi-worker
+          docker push kulwinders/multi-client:latest
+          docker push kulwinders/multi-server:latest
+          docker push kulwinders/multi-worker:latest
+          docker push kulwinders/multi-client:${{ env.SHA }}
+          docker push kulwinders/multi-server:${{ env.SHA }}
+          docker push kulwinders/multi-worker:${{ env.SHA }}
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_KEY }}
-          aws-region: ap-southeast-2
+      - name: Apply Kubernetes configs
+        run: kubectl apply -f k8s
 
-      - name: Package compose file for EB
+      - name: Update deployment images
         run: |
-          cp docker-compose.prod.yml docker-compose.yml
-          zip deploy.zip docker-compose.yml
-
-      - name: Deploy to Elastic Beanstalk
-        uses: einaregilsson/beanstalk-deploy@v21
-        with:
-          aws_access_key: ${{ secrets.AWS_ACCESS_KEY }}
-          aws_secret_key: ${{ secrets.AWS_SECRET_KEY }}
-          application_name: multi-docker
-          environment_name: Multi-docker-env-1
-          region: ap-southeast-2
-          version_label: ${{ github.sha }}
-          deployment_package: deploy.zip
-          s3_bucket: elasticbeanstalk-ap-southeast-2-802528390710
-          s3_key: docker-multi/${{ github.sha }}.zip
+          kubectl set image deployment/server-deployment server=kulwinders/multi-server:${{ env.SHA }}
+          kubectl set image deployment/client-deployment client=kulwinders/multi-client:${{ env.SHA }}
+          kubectl set image deployment/worker-deployment worker=kulwinders/multi-worker:${{ env.SHA }}
