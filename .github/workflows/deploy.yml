@@ -8,6 +8,7 @@ on:
 env:
   SHA: ${{ github.sha }}
   CLOUDSDK_CORE_DISABLE_UPDATE_CHECK: "true"
+  USE_GKE_GCLOUD_AUTH_PLUGIN: "True"
 
 jobs:
   test:
@@ -36,12 +37,16 @@ jobs:
 
       - name: Set up Cloud SDK
         uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: "gke-gcloud-auth-plugin"
 
       - name: Configure GKE credentials
         run: |
           gcloud config set project multi-k8s-503811
           gcloud config set compute/zone us-central1
           gcloud container clusters get-credentials autopilot-cluster-1
+        env:
+          USE_GKE_GCLOUD_AUTH_PLUGIN: "True"
 
       - name: Login to Docker Hub
         run: echo ${{ secrets.DOCKER_PASSWORD }} | docker login -u ${{ secrets.DOCKER_USERNAME }} --password-stdin
